@@ -19,7 +19,8 @@ Electrónica en <https://administracionelectronica.gob.es/ctt/dir3/descargas>.
 
 - `search`: unidades por nombre, unidad superior, provincia o tipo de entidad.
 - `get`: ficha de una unidad, unidad de facturación u oficina.
-- `tree`: unidades superiores y dependientes directas.
+- `tree`: unidades superiores y unidades orgánicas dependientes directas. Las cámaras de
+  comercio y los grupos de acción local se consultan con `search --parent <código>`.
 - `nif`: unidades que publican un NIF de entidad.
 - `offices`: oficinas de registro, por defecto las integradas en SIR.
 - `datasets`: libros publicados en este momento.
@@ -34,6 +35,7 @@ Electrónica en <https://administracionelectronica.gob.es/ctt/dir3/descargas>.
 - **Provincia**: solo consta en las unidades locales y en las oficinas integradas en SIR.
 - **Jerarquía incompleta**: algunas unidades de Justicia figuran como superiores de sí
   mismas y algunas unidades superiores no aparecen en el listado.
+- **Estado en SIR**: si dos listados oficiales discrepan sobre una oficina, `get` lo avisa.
 - **Fechas de creación**: se conservan como `DD/MM/AA`, porque no se publica el siglo.
 
 ## Límites

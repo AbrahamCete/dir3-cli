@@ -343,7 +343,7 @@ func listTools() []toolDefinition {
 		},
 		{
 			Name:        "dir3_unit_tree",
-			Description: "Show where a DIR3 unit sits: its ancestors, root first, and one page of its direct children. ancestors_complete is false when the published chain is broken." + caveats,
+			Description: "Show where a DIR3 unit sits: its ancestors, root first, and one page of its direct children. Children are organic units only: to find chambers of commerce, local action groups, or (with scope ugep) invoicing units that depend on it, use dir3_search_units with parent. ancestors_complete is false when the published chain is broken." + caveats,
 			InputSchema: objectSchema([]string{"code"}, withPaging(props{
 				"code": stringProp(dir3.CodePattern, "Code of a unit, chamber, group, or invoicing unit; not of an office."),
 			})),

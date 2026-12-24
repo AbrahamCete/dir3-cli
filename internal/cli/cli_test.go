@@ -229,6 +229,9 @@ func TestHelpCoversEveryCommand(t *testing.T) {
 			t.Errorf("help %s: exit=%d %s", cmd, code, h.stdout.String())
 		}
 	}
+	if h.run("help", "tree"); !strings.Contains(h.stdout.String(), "search --parent <code>") {
+		t.Errorf("help tree does not say where the other children are: %s", h.stdout.String())
+	}
 	if !strings.Contains(usage, dir3.LicenseURL) || !strings.Contains(usage, dir3.AttributionText) {
 		t.Error("usage lacks the licence")
 	}

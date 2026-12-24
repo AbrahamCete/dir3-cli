@@ -86,6 +86,12 @@ and `nif` read all eight unit workbooks (about 8 MB) unless `--scope` selects fe
   accepted in any usual spelling: `A Coruña`, `Coruña, A`, `Álava`, `Araba`, or `15`.
 - **Broken hierarchy.** Some justice units name themselves as their parent, and some parents
   are not listed. `tree` then returns `ancestors_complete: false` and a warning.
+- **Children in other workbooks.** `tree` lists organic units only. Chambers of commerce and
+  local action groups can also depend on a unit: `dir3 search --parent <code>` includes them,
+  and `--scope ugep` finds invoicing units. An `organic_children_only` warning appears for
+  state and institutional units.
+- **SIR status.** Two lists can disagree about an office. `get` then returns the `sir` value
+  of its administration's list with a `sir_status_conflict` or `not_in_sir_list` warning.
 - **Dates** in `creation_date_raw` keep the published `DD/MM/YY` text, because the century is
   not published.
 - **Missing values** are `null`. Fields that only some workbooks have are left out when
@@ -119,7 +125,8 @@ fit in a 1 MiB queue, so the largest request that the server accepts is slightly
 - One retry, only after HTTP `503`, and only if `Retry-After` is absent or at most five
   seconds. Nothing else is retried.
 - Workbooks are parsed as a stream, with limits of 64 ZIP entries, 16 MiB compressed, 48 MiB
-  for each sheet, and 16 MiB of shared strings.
+  for each sheet, 16 MiB of shared strings, 64 KiB for each XML token, and 64 levels of
+  nested elements.
 - Up to 12 responses (32 MiB) stay in memory for 30 minutes, which helps long MCP sessions.
   `cached` shows when a workbook came from there.
 - `DIR3_BASE_URL` replaces the origin for tests. It accepts only loopback addresses; blank or

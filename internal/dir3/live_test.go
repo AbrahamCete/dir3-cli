@@ -67,6 +67,19 @@ func TestLiveSearchGetAndNIF(t *testing.T) {
 	t.Logf("%d units match the name; %d share its NIF", res.TotalMatched, nif.TotalMatched)
 }
 
+// These records are published with contradictions. If the PAE corrects them, choose others.
+func TestLivePublishedContradictions(t *testing.T) {
+	ctx := liveContext(t)
+	got, err := live.Get(ctx, "O00025704")
+	if err != nil || got.Office.SIR == nil || *got.Office.SIR || !codes(got.Warnings)["sir_status_conflict"] {
+		t.Errorf("office = %+v, %v", got, err)
+	}
+	nif, err := live.NIF(ctx, NIFQuery{NIF: "P3148400W", Limit: 1})
+	if err != nil || nif.TotalMatched == 0 {
+		t.Errorf("nif = %+v, %v", nif, err)
+	}
+}
+
 func TestLiveInvoicingAndTree(t *testing.T) {
 	ctx := liveContext(t)
 	inv, err := live.Search(ctx, SearchQuery{Query: "autoridad portuaria", Scopes: []string{"ugep-age"}, Limit: 1})

@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/AbrahamCete/dir3-cli/internal/dir3test"
@@ -110,6 +113,106 @@ func TestDecompressionLimits(t *testing.T) {
 	}
 	if s, err := newCappedReaderText("1234", 4); err != nil || s != "1234" {
 		t.Errorf("exact limit: %q, %v", s, err)
+	}
+}
+
+// Small workbooks can expand to tokens that cost gigabytes in encoding/xml. They must fail
+// before the parser builds them.
+func TestXMLBombsFailWithLittleMemory(t *testing.T) {
+	const size = 40 << 20
+	attrs := func(n int) string { return "<a" + strings.Repeat(` b=""`, n/5) + "/>" }
+	nested := func(n int) string { return strings.Repeat("<a>", n/3) }
+	for _, tt := range []struct {
+		name, sheet, shared, want string
+	}{
+		{"attributes in a sheet", attrs(size), "", "oversized XML token"},
+		{"attributes in the shared strings", "", attrs(maxStringsBytes / 2), "oversized XML token"},
+		{"nesting in a sheet", nested(size), "", "nested too deeply"},
+		{"nesting in the shared strings", "", nested(maxStringsBytes / 2), "nested too deeply"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			body := rawWorkbook(tt.sheet, tt.shared)
+			if len(body) > 256<<10 {
+				t.Fatalf("the workbook has %d bytes; the attack needs a small file", len(body))
+			}
+			c, srv := newTestClient(t)
+			srv.File("Listado Unidades EELL.xlsx").Body = body
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, err := c.Get(context.Background(), "L01280796")
+			runtime.ReadMemStats(&after)
+			var up *UpstreamError
+			if !errors.As(err, &up) || !strings.Contains(up.Message, tt.want) {
+				t.Errorf("err = %v, want %q", err, tt.want)
+			}
+			// TotalAlloc never decreases, so it does not depend on the garbage collector.
+			if used := after.TotalAlloc - before.TotalAlloc; used > 16<<20 {
+				t.Errorf("allocated %d MiB", used>>20)
+			}
+		})
+	}
+}
+
+func TestNestingLimit(t *testing.T) {
+	// The document adds two levels: worksheet and sheetData.
+	nest := func(n int) string { return strings.Repeat("<a>", n) + strings.Repeat("</a>", n) }
+	if _, err := readRows(rawWorkbook(nest(maxXMLDepth-2)+strings.Repeat("<a/>", 200), "")); err != nil {
+		t.Errorf("deepest accepted document: %v", err)
+	}
+	var bad *formatError
+	if _, err := readRows(rawWorkbook(nest(maxXMLDepth-1), "")); !errors.As(err, &bad) {
+		t.Errorf("one level more: %v", err)
+	}
+}
+
+func TestTokenLimiter(t *testing.T) {
+	const limit = maxXMLToken
+	// pad makes a token of exactly n bytes.
+	pad := func(open, end string, n int) string {
+		return open + strings.Repeat("x", n-len(open)-len(end)) + end
+	}
+	short := strings.Repeat("<b/>", limit/2)
+	tests := []struct {
+		name, in string
+		ok       bool
+	}{
+		{"many short tokens", short, true},
+		{"longest tag", pad(`<a b="`, `"/>`, limit), true},
+		{"tag too long", pad(`<a b="`, `"/>`, limit+1), false},
+		{"end tag too long", pad("</a", ">", limit+1), false},
+		{"longest text", "<a>" + pad("", "", limit) + "</a>", true},
+		{"text too long", "<a>" + pad("", "", limit+1) + "</a>", false},
+		{"longest comment", pad("<!--", "-->", limit), true},
+		{"comment too long", pad("<!--", "-->", limit+1), false},
+		{"longest CDATA", pad("<![CDATA[", "]]>", limit), true},
+		{"CDATA too long", pad("<![CDATA[", "]]>", limit+1), false},
+		{"longest instruction", pad("<?p ", "?>", limit), true},
+		{"instruction too long", pad("<?p ", "?>", limit+1), false},
+		{"> in double quotes does not end a tag", pad(`<a b=">'`, `"/>`, limit+1), false},
+		{"> in single quotes does not end a tag", pad(`<a b='>"`, `'/>`, limit+1), false},
+		{"tags in a comment do not end it", pad(`<!--><a>"'-- >`, "-->", limit+1), false},
+		{"tags in CDATA do not end it", pad("<![CDATA[<a>]>]] >", "]]>", limit+1), false},
+		{"> in an instruction does not end it", pad(`<?p > "`, "?>", limit+1), false},
+		{"quotes in a comment do not hide its end", `<!-- " -->` + short, true},
+		{"quotes in CDATA do not hide its end", `<![CDATA["<a b=']]]>` + short, true},
+		{"quotes in an instruction do not hide its end", `<?p "?>` + short, true},
+		{"quotes in text are plain text", `<a>"</a>` + short, true},
+		{"document type", `<!DOCTYPE a>`, false},
+		{"unknown section", `<![IGNORE[x]]>`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for name, r := range map[string]io.Reader{
+				"whole":        strings.NewReader(tt.in),
+				"byte by byte": iotest.OneByteReader(strings.NewReader(tt.in)),
+			} {
+				out, err := io.ReadAll(&tokenLimiter{r: r})
+				var bad *formatError
+				if tt.ok && (err != nil || string(out) != tt.in) || !tt.ok && !errors.As(err, &bad) {
+					t.Errorf("%s: %d of %d bytes, err = %v", name, len(out), len(tt.in), err)
+				}
+			}
+		})
 	}
 }
 

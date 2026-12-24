@@ -113,6 +113,19 @@ func TestNIF(t *testing.T) {
 	}
 }
 
+func TestNIFAcceptsEveryPublishedControlCharacter(t *testing.T) {
+	// The local workbook publishes P3148400W, whose last letter is not a standard one.
+	c, srv := newTestClient(t)
+	row := []string{"L01314846", "Ayuntamiento de Prueba", "3", "AY", "1", "31", "Navarra", "LA9999999", "Entidades Locales", "L01314846", "", "N", "", "", "V", "", "P3148400W"}
+	srv.File("Listado Unidades EELL.xlsx").Body = dir3test.XLSX(dir3test.Data(dir3test.LocalHeader, row))
+	for _, in := range []string{"P3148400W", "p-3148400-w"} {
+		res, err := c.NIF(context.Background(), NIFQuery{NIF: in, Scopes: []string{"eell"}, Limit: 1})
+		if err != nil || unitCodes(res.Units) != "L01314846" {
+			t.Errorf("%s = %+v, %v", in, res, err)
+		}
+	}
+}
+
 func TestGetUnitReadsEveryRepeatedColumn(t *testing.T) {
 	c, srv := newTestClient(t)
 	res, err := c.Get(context.Background(), " ea0001296 ")
@@ -169,6 +182,61 @@ func TestGetOffice(t *testing.T) {
 	}
 }
 
+func TestGetReportsSIRConflictsBetweenLists(t *testing.T) {
+	const listed, unlisted = "O00000672", "O00000318"
+	for _, tt := range []struct {
+		name, code, marked string // marked is B_SIR in the administration list
+		sir                string
+		warning            string
+		mentions           []string
+	}{
+		{"in both", listed, "S", "true", "", nil},
+		{"only in the SIR list", listed, "N", "false", "sir_status_conflict", []string{"oficinas-sir", "oficinas-eell", "B_SIR = N"}},
+		{"not published by the administration", listed, "", "<nil>", "", nil},
+		{"only marked by the administration", unlisted, "S", "true", "not_in_sir_list", []string{"SIR list does not include it"}},
+		{"in neither", unlisted, "N", "false", "", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c, srv := newTestClient(t)
+			file := "Listado Oficinas EELL.xlsx"
+			if tt.code == unlisted {
+				file = "Listado Oficinas AGE.xlsx"
+			}
+			row := []string{tt.code, "Registro", "3", "1", "L01280796", "Ayuntamiento de Madrid", "", "", "S", "S", "N", "N", tt.marked, "V"}
+			relations := dir3test.Data(dir3test.RelationHeader, []string{tt.code, "Registro", "LA0000812", "Intervención General"})
+			srv.File(file).Body = dir3test.XLSX(dir3test.Legend, dir3test.Data(dir3test.OfficeHeader, row), relations)
+			res, err := c.Get(context.Background(), tt.code)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := "<nil>"
+			if res.Office.SIR != nil {
+				got = fmt.Sprint(*res.Office.SIR)
+			}
+			if got != tt.sir {
+				t.Errorf("sir = %s, want %s", got, tt.sir)
+			}
+			message := ""
+			for _, w := range res.Warnings {
+				if w.Code == "sir_status_conflict" || w.Code == "not_in_sir_list" {
+					if w.Code != tt.warning {
+						t.Errorf("unexpected warning %+v", w)
+					}
+					message += w.Message
+				}
+			}
+			if (message != "") != (tt.warning != "") {
+				t.Errorf("warnings = %+v, want %q", res.Warnings, tt.warning)
+			}
+			for _, m := range tt.mentions {
+				if !strings.Contains(message, m) {
+					t.Errorf("%q does not mention %q", message, m)
+				}
+			}
+		})
+	}
+}
+
 func TestUnknownCodesAreNotFound(t *testing.T) {
 	c, _ := newTestClient(t)
 	for _, code := range []string{"L00000000", "GE0000000", "O99999999"} {
@@ -215,6 +283,30 @@ func TestTree(t *testing.T) {
 				t.Errorf("warnings = %v", res.Warnings)
 			}
 		})
+	}
+}
+
+func TestTreeDisclosesChildrenOfOtherWorkbooks(t *testing.T) {
+	for code, want := range map[string]bool{
+		"EA0008567": true,  // chambers depend on state units
+		"I99999996": true,  // local action groups depend on institutional units
+		"L01280796": false, // search finds nothing else by default
+		"GA0000001": false, // nothing depends on a group
+	} {
+		c, _ := newTestClient(t)
+		res, err := c.Tree(context.Background(), TreeQuery{Code: code, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		message := ""
+		for _, w := range res.Warnings {
+			if w.Code == "organic_children_only" {
+				message = w.Message
+			}
+		}
+		if (message != "") != want || want && !strings.Contains(message, "search --parent "+code) {
+			t.Errorf("%s: warnings = %+v", code, res.Warnings)
+		}
 	}
 }
 
@@ -316,6 +408,7 @@ func TestValidationHappensBeforeIO(t *testing.T) {
 		"unknown prefix":           get("Z00000001"),
 		"personal number":          nif("12345678Z"),
 		"NIE":                      nif("X1234567L"),
+		"personal number K":        nif("K1234567W"),
 		"empty nif":                nif(""),
 		"tree of an office":        tree("O00000318"),
 		"unknown office list":      offices(OfficesQuery{Scope: "age"}),

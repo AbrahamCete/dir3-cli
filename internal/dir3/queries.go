@@ -526,6 +526,9 @@ func (b *batch) getOffice(ctx context.Context, links []link, code string) (*GetR
 		if office == nil && detail.SIR != nil && *detail.SIR {
 			warnings = append(warnings, Warning{"not_in_sir_list", "The list of its administration marks this office as connected to SIR, but the SIR list does not include it. Its province and served units are not published."})
 		}
+		if office != nil && detail.SIR != nil && !*detail.SIR {
+			warnings = append(warnings, Warning{"sir_status_conflict", fmt.Sprintf("The official lists disagree about SIR. %s has B_SIR = N for this office, which is the value of sir here. %s includes the office as connected, and its province and served units come from that list. Confirm the status with the public body.", scope, ScopeSIR)})
+		}
 		office = detail
 		break
 	}

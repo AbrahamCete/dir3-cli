@@ -12,7 +12,8 @@ type treeRow struct {
 	parent string
 }
 
-// Tree returns a unit with its ancestors and one page of its direct children.
+// Tree returns a unit with its ancestors and one page of its direct children. The children
+// are organic units; a warning says when other workbooks can also have dependents.
 func (c *Client) Tree(ctx context.Context, q TreeQuery) (*TreeResult, error) {
 	code, scopes, err := parseCode("code", q.Code)
 	if err != nil {
@@ -85,6 +86,9 @@ func (c *Client) Tree(ctx context.Context, q TreeQuery) (*TreeResult, error) {
 			first = rows[code].parent
 		}
 		res.Ancestors, res.AncestorsComplete, warnings = climb(rows, code, first)
+	}
+	if start == code && len(scopesUnder(home, []string{"camaras", "gal"})) > 0 {
+		warnings = append(warnings, Warning{"organic_children_only", "Children are organic units only. Chambers of commerce or local action groups can also depend on this unit: use search --parent " + code + " (in MCP, dir3_search_units with parent)."})
 	}
 	slices.Reverse(res.Ancestors)
 	if res.Ancestors == nil {

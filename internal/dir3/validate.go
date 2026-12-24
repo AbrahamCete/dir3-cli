@@ -25,7 +25,9 @@ const (
 	TypePattern = `^[A-Z]{2}$`
 )
 
-var nifRe = regexp.MustCompile(`^[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-J]$`)
+// nifRe checks the kind of entity in the first letter. The last character can be any
+// letter, because the workbooks publish some that are not standard, such as P3148400W.
+var nifRe = regexp.MustCompile(`^[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-Z]$`)
 
 func validateText(field, s string) error {
 	if safe.HasInvalidInput(s) {

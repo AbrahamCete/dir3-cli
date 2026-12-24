@@ -49,6 +49,7 @@ func TestToolsReturnDataWithAttribution(t *testing.T) {
 	}{
 		{"dir3_search_units", `{"query":"ayuntamiento madrid","scope":["eell"],"type":"AY","province":"madrid"}`, "total_matched", 2.0},
 		{"dir3_search_units", `{"nif":"p2807900b","scope":["eell","gal"]}`, "total_matched", 2.0},
+		{"dir3_search_units", `{"nif":"P3148400W","scope":["eell"]}`, "total_matched", 0.0},
 		{"dir3_search_units", `{"parent":"L01280730","scope":["ugep"]}`, "total_matched", 1.0},
 		{"dir3_search_units", `{"query":"ayuntamiento","scope":["eell"],"limit":1}`, "next_offset", 1.0},
 		{"dir3_get_unit", `{"code":"L01280796"}`, "dataset_date", "2026-06-29"},
@@ -68,6 +69,14 @@ func TestToolsReturnDataWithAttribution(t *testing.T) {
 		}
 		if _, ok := out["warnings"].([]any); !ok {
 			t.Errorf("%s: warnings must always be an array: %v", tt.name, out["warnings"])
+		}
+	}
+}
+
+func TestTreeDescriptionPointsToOtherWorkbooks(t *testing.T) {
+	for _, tool := range listTools() {
+		if tool.Name == "dir3_unit_tree" && (!strings.Contains(tool.Description, "organic units only") || !strings.Contains(tool.Description, "dir3_search_units with parent")) {
+			t.Errorf("description = %s", tool.Description)
 		}
 	}
 }

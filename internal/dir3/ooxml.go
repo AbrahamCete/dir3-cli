@@ -78,11 +78,16 @@ func (wb *workbook) open(name string, limit int64) (io.ReadCloser, error) {
 	}{newCappedReader(rc, limit), rc}, nil
 }
 
-// xmlReader checks the context while it streams tokens.
+// xmlReader checks the context and the nesting depth while it streams tokens.
 type xmlReader struct {
 	*xml.Decoder
-	ctx context.Context
-	n   int
+	ctx   context.Context
+	n     int
+	depth int
+}
+
+func newXMLReader(ctx context.Context, r io.Reader) *xmlReader {
+	return &xmlReader{Decoder: xml.NewDecoder(&tokenLimiter{r: r}), ctx: ctx}
 }
 
 func (x *xmlReader) next() (xml.Token, error) {
@@ -92,8 +97,15 @@ func (x *xmlReader) next() (xml.Token, error) {
 		}
 	}
 	tok, err := x.Token()
-	if _, isDirective := tok.(xml.Directive); isDirective {
-		return nil, &formatError{"the XLSX file contains a document type declaration"}
+	switch tok.(type) {
+	case xml.StartElement:
+		if x.depth++; x.depth > maxXMLDepth {
+			return nil, errXMLDepth
+		}
+	case xml.EndElement:
+		x.depth--
+	case xml.Directive:
+		return nil, errXMLDoctype
 	}
 	return tok, err
 }
@@ -105,7 +117,7 @@ func (wb *workbook) walk(ctx context.Context, name string, limit int64, fn func(
 		return err
 	}
 	defer rc.Close()
-	x := &xmlReader{Decoder: xml.NewDecoder(rc), ctx: ctx}
+	x := newXMLReader(ctx, rc)
 	for {
 		tok, err := x.next()
 		if errors.Is(err, io.EOF) {

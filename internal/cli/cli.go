@@ -394,7 +394,9 @@ var commandHelp = map[string]string{
 		"units; CC chambers; GA local action groups; GE invoicing units; O offices.\n" +
 		"Exit code 3 means that no published workbook contains the code.\n\n" + commonHelp,
 	"tree": "Usage: dir3 tree <code>\n" +
-		"Show the ancestors of a unit, root first, and one page of its direct children.\n\n" +
+		"Show the ancestors of a unit, root first, and one page of its direct children.\n" +
+		"Children are organic units only. To include chambers of commerce and local action\n" +
+		"groups, use 'dir3 search --parent <code>'; add --scope ugep for invoicing units.\n\n" +
 		pagingHelp + commonHelp,
 	"nif": "Usage: dir3 nif <nif> [--scope <a,b>]\n" +
 		"Find the units that publish an entity tax number, highest units first.\n\n" +
