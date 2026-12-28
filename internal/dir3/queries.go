@@ -369,7 +369,8 @@ func (c *Client) Search(ctx context.Context, q SearchQuery) (*UnitsResult, error
 			return nil, &ValidationError{Message: "none of the selected scopes contains units that depend on " + parent}
 		}
 	}
-	return c.searchUnits(ctx, scopes, q.Limit, q.Offset, func(r record, scope string) (int, bool) {
+	withoutProvince := 0 // a province selects a single workbook, so only one scan counts
+	res, err := c.searchUnits(ctx, scopes, q.Limit, q.Offset, func(r record, scope string) (int, bool) {
 		codeCol, parentCol := colUnit, colParent
 		if kindOf(scope) != KindUnits {
 			codeCol, parentCol = colSimpleUnit, colResponsible
@@ -380,14 +381,31 @@ func (c *Client) Search(ctx context.Context, q SearchQuery) (*UnitsResult, error
 		if q.Type != "" && r.get(colEntityType) != q.Type {
 			return 0, false
 		}
-		if province != "" {
-			if code, ok := provinces.code(cmp.Or(r.get(colProvCode), r.get(colProv))); !ok || code != province {
-				return 0, false
-			}
+		rank, ok := matchRank(foldSearch(r.get(codeCol+nameOf)), words)
+		if !ok || province == "" {
+			return rank, ok
 		}
-		return matchRank(foldSearch(r.get(codeCol+nameOf)), words)
+		published := cmp.Or(r.get(colProvCode), r.get(colProv))
+		if published == "" {
+			withoutProvince++
+			return 0, false
+		}
+		code, known := provinces.code(published)
+		return rank, known && code == province
 	})
+	if err != nil {
+		return nil, err
+	}
+	if province != "" && len(q.Scopes) == 0 {
+		res.Warnings = append(res.Warnings, provinceLimitedToLocal)
+	}
+	if withoutProvince > 0 {
+		res.Warnings = append(res.Warnings, Warning{"units_without_province", fmt.Sprintf("The official workbook leaves the province of some local units blank, so a search by province cannot find them. Units left out that match the other filters: %d. To list them, repeat the search with scope eell and without province.", withoutProvince)})
+	}
+	return res, nil
 }
+
+var provinceLimitedToLocal = Warning{"province_limited_to_local", "The search was limited to local entities (scope eell), because only the local workbook publishes the province of each unit. Units of other administrations in this province are not included."}
 
 // scopesUnder keeps the workbooks whose rows can depend on a unit of the home scope.
 func scopesUnder(home string, scopes []string) []string {

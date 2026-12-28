@@ -385,7 +385,9 @@ var commandHelp = map[string]string{
 		unitScopeHelp +
 		"  --parent <code>        Only units that depend directly on this unit. With --scope ugep:\n" +
 		"                         its invoicing units\n" +
-		"  --province <name>      Name or INE code; only the eell workbook publishes it\n" +
+		"  --province <name>      Name or INE code. Only the eell workbook publishes it, so the\n" +
+		"                         default scope becomes eell. Local units with a blank province,\n" +
+		"                         such as the comarcas, are left out and counted in a warning.\n" +
 		"  --type <code>          Entity type: " + strings.Join(dir3.EntityTypes[:17], ", ") + ",\n" +
 		"                         " + strings.Join(dir3.EntityTypes[17:], ", ") + "\n" +
 		pagingHelp + commonHelp,

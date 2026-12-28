@@ -169,6 +169,15 @@ func (r record) text(role string) *string {
 	return nil
 }
 
+// date returns a date as published, or nil for the placeholders that mean "no date".
+func (r record) date(role string) *string {
+	switch r.get(role) {
+	case "99/99/99", "99/99/9999":
+		return nil
+	}
+	return r.text(role)
+}
+
 func (r record) flag(role string) *bool {
 	switch r.get(role) {
 	case "S":
@@ -280,7 +289,7 @@ func unitFrom(r record, scope string) Unit {
 	if kind != KindUnits {
 		u.Code, u.Name = r.get(colSimpleUnit), r.get(colSimpleUnit+nameOf)
 		u.ResponsibleCode, u.ResponsibleName = r.text(colResponsible), r.text(colResponsible+nameOf)
-		u.CreationDateRaw = r.text(colDate)
+		u.CreationDateRaw = r.date(colDate)
 		switch scope {
 		case "camaras":
 			u.Kind = "chamber_of_commerce"
@@ -293,7 +302,7 @@ func unitFrom(r record, scope string) Unit {
 	}
 	u.Kind = "organic_unit"
 	u.Code, u.Name = r.get(colUnit), r.get(colUnit+nameOf)
-	u.CreationDateRaw = r.text(colUnitDate)
+	u.CreationDateRaw = r.date(colUnitDate)
 	u.EntityTypeCode, u.EntityType = r.text(colEntityType), r.named(colEntityType, entityTypeNames)
 	u.HierarchyLevel = hierarchyLevel(r)
 	u.ParentCode, u.ParentName = r.text(colParent), r.text(colParent+nameOf)
@@ -334,6 +343,6 @@ func officeFrom(r record, scope string) Office {
 		ElectronicRegistry:      r.flag("B_REG_ELECTRONICO"),
 		StatusCode:              r.text(colStatus),
 		Status:                  r.named(colStatus, statusNames),
-		CreationDateRaw:         r.text(colDate),
+		CreationDateRaw:         r.date(colDate),
 	}
 }

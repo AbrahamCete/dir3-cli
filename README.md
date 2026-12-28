@@ -84,6 +84,12 @@ and `nif` read all eight unit workbooks (about 8 MB) unless `--scope` selects fe
   the public body.
 - **Territory.** Only `eell` units and `oficinas-sir` offices have a province. Names are
   accepted in any usual spelling: `A Coruña`, `Coruña, A`, `Álava`, `Araba`, or `15`.
+- **Units without a province.** The local workbook leaves the province blank in some rows: 231
+  of 26,606 in the workbook of 29 June 2026, including all 122 comarcas. `search --province`
+  cannot find them. A `units_without_province` warning says how many units matched the other
+  filters but were left out. To list them, use `--scope eell` without `--province`.
+- **`search --province` without `--scope`** reads only the local workbook (`eell`), because the
+  others have no province. A `province_limited_to_local` warning says so.
 - **Broken hierarchy.** Some justice units name themselves as their parent, and some parents
   are not listed. `tree` then returns `ancestors_complete: false` and a warning.
 - **Children in other workbooks.** `tree` lists organic units only. Chambers of commerce and
@@ -93,7 +99,7 @@ and `nif` read all eight unit workbooks (about 8 MB) unless `--scope` selects fe
 - **SIR status.** Two lists can disagree about an office. `get` then returns the `sir` value
   of its administration's list with a `sir_status_conflict` or `not_in_sir_list` warning.
 - **Dates** in `creation_date_raw` keep the published `DD/MM/YY` text, because the century is
-  not published.
+  not published. The placeholder `99/99/99` means "no date" and becomes `null`.
 - **Missing values** are `null`. Fields that only some workbooks have are left out when
   empty.
 

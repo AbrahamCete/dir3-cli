@@ -328,7 +328,7 @@ func listTools() []toolDefinition {
 				"nif":      stringProp(dir3.NIFPattern, "Entity tax number, such as P2807900B. Use it alone or with scope."),
 				"scope":    props{"type": "array", "items": props{"type": "string", "enum": dir3.SearchScopes}, "minItems": 1, "maxItems": len(dir3.SearchScopes), "uniqueItems": true, "description": "Workbooks to read: age (state), ccaa (regions), eell (local), universidades, justicia, instituciones, camaras (chambers of commerce), gal (local action groups), or ugep and ugep-* (invoicing units). Default: all except ugep. Choose one when you can: it is much faster."},
 				"parent":   stringProp(dir3.CodePattern, "Code of the unit on which the results depend directly."),
-				"province": textProp("Province name or INE code. Only for scope eell."),
+				"province": textProp("Province name or INE code. Only for scope eell, which becomes the default. Local units whose province is blank in the workbook, such as the comarcas, are left out and counted in a units_without_province warning."),
 				"type":     enumProp(dir3.EntityTypes, "Public entity type, such as AY (town council), DP (provincial council), MN (ministry), or UN (university)."),
 			})),
 			Annotations: ro,

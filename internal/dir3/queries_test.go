@@ -73,6 +73,93 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+// localRow builds a row of the local workbook that hangs from the local root.
+func localRow(code, name, entityType, provinceCode, province, date string) []string {
+	return []string{code, name, "3", entityType, "1", provinceCode, province, "LA9999999", "Entidades Locales", code, name, "N", "", "", "V", date}
+}
+
+func TestSearchProvinceWarnings(t *testing.T) {
+	const omitted, limited = "units_without_province", "province_limited_to_local"
+	eell := []string{"eell"}
+	tests := []struct {
+		name    string
+		q       SearchQuery
+		want    string
+		omitted int // units that the warning must count; 0 means no warning
+		limited bool
+	}{
+		{"every match is omitted", SearchQuery{Query: "comarca", Province: "Zaragoza", Scopes: eell}, "", 2, false},
+		{"default scope", SearchQuery{Query: "comarca", Province: "Zaragoza"}, "", 2, true},
+		{"some matches are omitted", SearchQuery{Query: "aranda", Province: "Zaragoza", Scopes: eell}, "L01500001", 1, false},
+		{"only the selected type counts", SearchQuery{Parent: "LA9999999", Type: "CO", Province: "50", Scopes: eell}, "", 2, false},
+		{"only children of the parent count", SearchQuery{Parent: "L06500001", Province: "50", Scopes: eell}, "", 0, false},
+		{"the root is not its own child", SearchQuery{Parent: "LA9999999", Province: "50", Scopes: eell}, "L01500001", 3, false},
+		{"later page", SearchQuery{Query: "aranda", Province: "Zaragoza", Scopes: eell, Offset: 5}, "", 1, false},
+		{"other provinces are not omitted units", SearchQuery{Query: "ayuntamiento", Province: "Teruel", Scopes: eell}, "", 0, false},
+		{"default scope without omitted units", SearchQuery{Query: "ayuntamiento", Province: "Zaragoza"}, "L01500001", 0, true},
+		{"no province", SearchQuery{Query: "comarca", Scopes: eell}, "L06500001 L06500002", 0, false},
+		{"no province or scope", SearchQuery{Query: "comarca"}, "L06500001 L06500002", 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, srv := newTestClient(t)
+			srv.File("Listado Unidades EELL.xlsx").Body = dir3test.XLSX(dir3test.Data(dir3test.LocalHeader,
+				localRow("L06500001", "Comarca del Aranda", "CO", "", "", ""),
+				localRow("L06500002", "Comarca de Valdejalón", "CO", "", "", ""),
+				localRow("L07500003", "Consorcio Valdejalón", "CS", "", "", ""),
+				localRow("L01500001", "Ayuntamiento de Aranda de Moncayo", "AY", "50", "Zaragoza", ""),
+				[]string{"LA9999999", "Entidades Locales", "3", "", "0", "", "", "LA9999999", "Entidades Locales", "LA9999999", "Entidades Locales", "N", "", "", "V"},
+			))
+			tt.q.Limit = 10
+			res, err := c.Search(context.Background(), tt.q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := unitCodes(res.Units); got != tt.want {
+				t.Errorf("units = %q, want %q", got, tt.want)
+			}
+			messages := map[string]string{}
+			for _, w := range res.Warnings {
+				messages[w.Code] = w.Message
+			}
+			if m, ok := messages[omitted]; ok != (tt.omitted > 0) || ok && !strings.Contains(m, fmt.Sprintf(": %d.", tt.omitted)) {
+				t.Errorf("%s = %q, want %d units", omitted, m, tt.omitted)
+			}
+			if m, ok := messages[limited]; ok != tt.limited || ok && !strings.Contains(m, "eell") {
+				t.Errorf("%s = %q, want present: %v", limited, m, tt.limited)
+			}
+		})
+	}
+}
+
+func TestPlaceholderDatesAreNull(t *testing.T) {
+	for published, want := range map[string]string{"99/99/99": "<nil>", "99/99/9999": "<nil>", "09/09/99": "09/09/99", "27/11/23": "27/11/23"} {
+		c, srv := newTestClient(t)
+		srv.File("Listado Unidades EELL.xlsx").Body = dir3test.XLSX(dir3test.Data(dir3test.LocalHeader,
+			localRow("L01500001", "Ayuntamiento de Aranda de Moncayo", "AY", "50", "Zaragoza", published)))
+		srv.File("Listado Camaras de Comercio.xlsx").Body = dir3test.XLSX(dir3test.Data(dir3test.SimpleHeader,
+			[]string{"CC0000002", "Cámara de Comercio de España", "1", "EA0008567", "Presidencia del Gobierno", "V", published}))
+		srv.File("Listado Oficinas EELL.xlsx").Body = dir3test.XLSX(
+			dir3test.Data(dir3test.OfficeHeader, []string{"O00000672", "Registro General", "3", "1", "L01280796", "Ayuntamiento de Madrid", "", "", "S", "S", "N", "N", "S", "V", published}),
+			dir3test.Data(dir3test.RelationHeader, []string{"O00000672", "Registro General", "LA0000812", "Intervención General"}))
+		for _, code := range []string{"L01500001", "CC0000002", "O00000672"} {
+			res, err := c.Get(context.Background(), code)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var date *string
+			if res.Unit != nil {
+				date = res.Unit.CreationDateRaw
+			} else {
+				date = res.Office.CreationDateRaw
+			}
+			if got := text(date); got != want {
+				t.Errorf("%s: %q became %q, want %q", code, published, got, want)
+			}
+		}
+	}
+}
+
 func TestSearchPages(t *testing.T) {
 	c, _ := newTestClient(t)
 	var got []string

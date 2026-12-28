@@ -67,6 +67,16 @@ func TestLiveSearchGetAndNIF(t *testing.T) {
 	t.Logf("%d units match the name; %d share its NIF", res.TotalMatched, nif.TotalMatched)
 }
 
+// The local workbook publishes no province for any comarca.
+func TestLiveProvinceOmitsComarcas(t *testing.T) {
+	ctx := liveContext(t)
+	res, err := live.Search(ctx, SearchQuery{Query: "comarca", Province: "Zaragoza", Limit: 5})
+	if err != nil || !codes(res.Warnings)["units_without_province"] || !codes(res.Warnings)["province_limited_to_local"] {
+		t.Fatalf("search = %+v, %v", res, err)
+	}
+	t.Logf("%d matches; warnings: %+v", res.TotalMatched, res.Warnings)
+}
+
 // These records are published with contradictions. If the PAE corrects them, choose others.
 func TestLivePublishedContradictions(t *testing.T) {
 	ctx := liveContext(t)
